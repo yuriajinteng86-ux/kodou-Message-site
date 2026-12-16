@@ -1,0 +1,1037 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KondoSNS</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <style>
+    body { background: #f7f9f9; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Sans", "Noto Sans JP", sans-serif; }
+    .sidebar-active { color: #1d9bf0; font-weight: 700; }
+    .post-card:hover { background: #f0f0f0; }
+    .chat-bubble-me { background: #1d9bf0; color: white; border-radius: 18px 18px 4px 18px; }
+    .chat-bubble-other { background: #e7e7e8; color: #0f1419; border-radius: 18px 18px 18px 4px; }
+    .modal-backdrop { background: rgba(0,0,0,0.4); }
+    .avatar { object-fit: cover; }
+    #call-overlay { background: linear-gradient(135deg, #1d9bf0 0%, #0c4a6e 100%); }
+    .photo-limit-bar { height: 6px; border-radius: 3px; }
+    input[type="file"] { display: none; }
+    .fade-in { animation: fadeIn 0.2s ease; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  </style>
+</head>
+<body class="min-h-screen text-gray-900">
+
+  <!-- 認証画面 -->
+  <div id="auth-screen" class="min-h-screen flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl w-full max-w-md p-8">
+      <div class="text-center mb-8">
+        <div class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-sky-500 text-white text-2xl mb-4">
+          <i class="fas fa-comments"></i>
+        </div>
+        <h1 class="text-2xl font-bold">KondoSNS</h1>
+        <p class="text-gray-500 text-sm mt-1">人と通話・メッセージ</p>
+      </div>
+      <div class="flex border-b mb-6">
+        <button id="tab-login" class="flex-1 py-2 font-semibold text-sky-500 border-b-2 border-sky-500">ログイン</button>
+        <button id="tab-signup" class="flex-1 py-2 font-semibold text-gray-400">新規登録</button>
+      </div>
+      <form id="login-form" class="space-y-4">
+        <div>
+          <label class="block text-sm font-medium mb-1">ユーザー名</label>
+          <input type="text" id="login-username" required class="w-full border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-sky-400" placeholder="username" autocomplete="username" />
+        </div>
+        <div>
+          <label class="block text-sm font-medium mb-1">パスワード</label>
+          <input type="password" id="login-password" required class="w-full border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-sky-400" placeholder="••••••••" autocomplete="current-password" />
+        </div>
+        <button type="submit" class="w-full bg-sky-500 hover:bg-sky-600 text-white font-semibold py-2.5 rounded-full transition">ログイン</button>
+      </form>
+      <form id="signup-form" class="space-y-4 hidden">
+        <div>
+          <label class="block text-sm font-medium mb-1">表示名</label>
+          <input type="text" id="signup-name" required class="w-full border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-sky-400" placeholder="表示名" />
+        </div>
+        <div>
+          <label class="block text-sm font-medium mb-1">ユーザー名</label>
+          <input type="text" id="signup-username" required pattern="[a-zA-Z0-9_]+" class="w-full border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-sky-400" placeholder="username" />
+          <p class="text-xs text-gray-400 mt-1">英数字とアンダースコアのみ</p>
+        </div>
+        <div>
+          <label class="block text-sm font-medium mb-1">パスワード</label>
+          <input type="password" id="signup-password" required minlength="4" class="w-full border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-sky-400" placeholder="4文字以上" />
+        </div>
+        <button type="submit" class="w-full bg-sky-500 hover:bg-sky-600 text-white font-semibold py-2.5 rounded-full transition">アカウント作成</button>
+      </form>
+      <p class="text-center text-xs text-gray-400 mt-8">by kondou</p>
+    </div>
+  </div>
+
+  <!-- メインアプリ -->
+  <div id="app" class="hidden min-h-screen flex">
+    <aside class="hidden md:flex flex-col w-64 border-r bg-white sticky top-0 h-screen p-4">
+      <div class="flex items-center gap-2 mb-8 px-2">
+        <div class="w-10 h-10 rounded-full bg-sky-500 text-white flex items-center justify-center"><i class="fas fa-comments"></i></div>
+        <span class="font-bold text-xl">KondoSNS</span>
+      </div>
+      <nav class="flex-1 space-y-1">
+        <button data-view="home" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-full hover:bg-gray-100 text-left sidebar-active"><i class="fas fa-home text-xl w-6"></i> ホーム</button>
+        <button data-view="search" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-full hover:bg-gray-100 text-left"><i class="fas fa-search text-xl w-6"></i> 検索</button>
+        <button data-view="messages" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-full hover:bg-gray-100 text-left"><i class="fas fa-envelope text-xl w-6"></i> メッセージ</button>
+        <button data-view="photos" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-full hover:bg-gray-100 text-left"><i class="fas fa-images text-xl w-6"></i> 写真</button>
+        <button data-view="profile" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-full hover:bg-gray-100 text-left"><i class="fas fa-user text-xl w-6"></i> プロフィール</button>
+      </nav>
+      <button id="btn-new-post" class="w-full bg-sky-500 hover:bg-sky-600 text-white font-bold py-3 rounded-full mt-4">ポストする</button>
+      <div class="mt-auto pt-4 border-t">
+        <div class="flex items-center gap-3 px-2 py-2 rounded-full hover:bg-gray-100 cursor-pointer" id="sidebar-user">
+          <img id="sidebar-avatar" class="w-10 h-10 rounded-full avatar bg-gray-200" src="" alt="" />
+          <div class="flex-1 min-w-0">
+            <p id="sidebar-name" class="font-semibold truncate text-sm"></p>
+            <p id="sidebar-username" class="text-gray-500 text-xs truncate"></p>
+          </div>
+        </div>
+        <button id="btn-logout" class="w-full text-left text-sm text-gray-500 hover:text-red-500 px-2 py-2 mt-1"><i class="fas fa-sign-out-alt mr-2"></i>ログアウト</button>
+        <p class="text-center text-xs text-gray-400 mt-3">by kondou</p>
+      </div>
+    </aside>
+
+    <main class="flex-1 max-w-2xl mx-auto w-full border-x bg-white min-h-screen">
+      <header class="sticky top-0 z-10 bg-white/90 backdrop-blur border-b px-4 py-3 flex items-center justify-between">
+        <h2 id="view-title" class="font-bold text-xl">ホーム</h2>
+      </header>
+
+      <section id="view-home" class="view">
+        <div class="border-b p-4">
+          <div class="flex gap-3">
+            <img id="compose-avatar" class="w-12 h-12 rounded-full avatar bg-gray-200" src="" alt="" />
+            <div class="flex-1">
+              <textarea id="compose-text" rows="3" placeholder="いまどうしてる？" class="w-full resize-none border-0 focus:outline-none text-lg placeholder-gray-400"></textarea>
+              <div id="compose-preview" class="hidden mt-2 relative inline-block">
+                <img id="compose-preview-img" class="max-h-48 rounded-xl" />
+                <button id="compose-remove-photo" class="absolute top-1 right-1 bg-black/60 text-white rounded-full w-7 h-7 flex items-center justify-center"><i class="fas fa-times text-sm"></i></button>
+              </div>
+              <div class="flex items-center justify-between mt-3">
+                <label class="cursor-pointer text-sky-500 hover:bg-sky-50 p-2 rounded-full">
+                  <i class="fas fa-image text-xl"></i>
+                  <input type="file" id="compose-photo" accept="image/*" />
+                </label>
+                <button id="btn-post" class="bg-sky-500 hover:bg-sky-600 disabled:opacity-50 text-white font-bold px-5 py-2 rounded-full text-sm">ポストする</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div id="timeline" class="divide-y"></div>
+      </section>
+
+      <section id="view-search" class="view hidden">
+        <div class="p-4 border-b">
+          <div class="relative">
+            <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"></i>
+            <input type="text" id="search-input" placeholder="ユーザーやポストを検索" class="w-full bg-gray-100 rounded-full pl-10 pr-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-sky-400" />
+          </div>
+        </div>
+        <div id="search-results" class="divide-y"></div>
+      </section>
+
+      <section id="view-messages" class="view hidden">
+        <div class="flex h-[calc(100vh-57px)]">
+          <div id="conversations-list" class="w-full md:w-80 border-r overflow-y-auto">
+            <div class="p-3 border-b">
+              <input type="text" id="msg-search-user" placeholder="ユーザー名で検索してメッセージ" class="w-full bg-gray-100 rounded-full px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-sky-400" />
+            </div>
+            <div id="conversation-items"></div>
+          </div>
+          <div id="chat-panel" class="hidden md:flex flex-1 flex-col">
+            <div id="chat-header" class="border-b px-4 py-3 flex items-center gap-3">
+              <button id="chat-back" class="md:hidden p-1"><i class="fas fa-arrow-left"></i></button>
+              <img id="chat-avatar" class="w-10 h-10 rounded-full avatar bg-gray-200" src="" />
+              <div class="flex-1">
+                <p id="chat-name" class="font-semibold"></p>
+                <p id="chat-username" class="text-xs text-gray-500"></p>
+              </div>
+              <button id="btn-call" class="bg-sky-500 hover:bg-sky-600 text-white px-4 py-2 rounded-full text-sm font-semibold"><i class="fas fa-phone mr-1"></i>通話</button>
+            </div>
+            <div id="chat-messages" class="flex-1 overflow-y-auto p-4 space-y-3 bg-gray-50"></div>
+            <div class="border-t p-3 flex items-end gap-2">
+              <label class="cursor-pointer text-sky-500 p-2 hover:bg-sky-50 rounded-full">
+                <i class="fas fa-image text-xl"></i>
+                <input type="file" id="msg-photo" accept="image/*" />
+              </label>
+              <div class="flex-1">
+                <div id="msg-photo-preview" class="hidden mb-2 relative inline-block">
+                  <img id="msg-photo-preview-img" class="max-h-24 rounded-lg" />
+                  <button id="msg-remove-photo" class="absolute -top-1 -right-1 bg-black/60 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs"><i class="fas fa-times"></i></button>
+                </div>
+                <textarea id="msg-input" rows="1" placeholder="メッセージを入力..." class="w-full border rounded-2xl px-4 py-2 resize-none focus:outline-none focus:ring-2 focus:ring-sky-400 text-sm"></textarea>
+              </div>
+              <button id="btn-send-msg" class="bg-sky-500 hover:bg-sky-600 text-white p-2.5 rounded-full"><i class="fas fa-paper-plane"></i></button>
+            </div>
+          </div>
+          <div id="chat-empty" class="hidden md:flex flex-1 items-center justify-center text-gray-400">
+            <div class="text-center"><i class="fas fa-comments text-5xl mb-3"></i><p>会話を選択してください</p></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="view-photos" class="view hidden p-4">
+        <div class="mb-4">
+          <div class="flex justify-between items-center mb-2">
+            <h3 class="font-semibold">保存した写真</h3>
+            <span id="photo-count" class="text-sm text-gray-500">0 / 300</span>
+          </div>
+          <div class="photo-limit-bar bg-gray-200">
+            <div id="photo-limit-fill" class="photo-limit-bar bg-sky-500 transition-all" style="width:0%"></div>
+          </div>
+          <p class="text-xs text-gray-400 mt-1">最大300枚まで。動画は保存できません。</p>
+        </div>
+        <div id="photo-grid" class="grid grid-cols-3 gap-1"></div>
+      </section>
+
+      <section id="view-profile" class="view hidden">
+        <div class="relative">
+          <div class="h-32 bg-gradient-to-r from-sky-400 to-blue-600"></div>
+          <div class="px-4 pb-4">
+            <div class="flex justify-between items-end -mt-12 mb-3">
+              <img id="profile-avatar" class="w-24 h-24 rounded-full border-4 border-white avatar bg-gray-200" src="" />
+              <button id="btn-edit-profile" class="border border-gray-300 font-semibold px-4 py-1.5 rounded-full text-sm hover:bg-gray-50">プロフィールを編集</button>
+            </div>
+            <h2 id="profile-name" class="font-bold text-xl"></h2>
+            <p id="profile-username" class="text-gray-500 text-sm"></p>
+            <p id="profile-bio" class="mt-2 text-sm"></p>
+            <div class="flex gap-4 mt-3 text-sm">
+              <span><strong id="profile-following">0</strong> <span class="text-gray-500">フォロー中</span></span>
+              <span><strong id="profile-followers">0</strong> <span class="text-gray-500">フォロワー</span></span>
+            </div>
+          </div>
+        </div>
+        <div class="border-t">
+          <div class="flex border-b">
+            <button class="profile-tab flex-1 py-3 font-semibold text-sky-500 border-b-2 border-sky-500" data-tab="posts">ポスト</button>
+            <button class="profile-tab flex-1 py-3 font-semibold text-gray-400" data-tab="photos">写真</button>
+          </div>
+          <div id="profile-posts" class="divide-y"></div>
+          <div id="profile-photos" class="hidden grid grid-cols-3 gap-1 p-1"></div>
+        </div>
+      </section>
+
+      <section id="view-user" class="view hidden">
+        <div class="relative">
+          <div class="h-32 bg-gradient-to-r from-sky-400 to-blue-600"></div>
+          <div class="px-4 pb-4">
+            <div class="flex justify-between items-end -mt-12 mb-3">
+              <img id="user-avatar" class="w-24 h-24 rounded-full border-4 border-white avatar bg-gray-200" src="" />
+              <div class="flex gap-2">
+                <button id="btn-message-user" class="border border-gray-300 font-semibold px-4 py-1.5 rounded-full text-sm hover:bg-gray-50"><i class="fas fa-envelope mr-1"></i>メッセージ</button>
+                <button id="btn-follow-user" class="bg-sky-500 hover:bg-sky-600 text-white font-semibold px-4 py-1.5 rounded-full text-sm">フォロー</button>
+              </div>
+            </div>
+            <h2 id="user-name" class="font-bold text-xl"></h2>
+            <p id="user-username" class="text-gray-500 text-sm"></p>
+            <p id="user-bio" class="mt-2 text-sm"></p>
+            <div class="flex gap-4 mt-3 text-sm">
+              <span><strong id="user-following">0</strong> <span class="text-gray-500">フォロー中</span></span>
+              <span><strong id="user-followers">0</strong> <span class="text-gray-500">フォロワー</span></span>
+            </div>
+          </div>
+        </div>
+        <div class="border-t"><div id="user-posts" class="divide-y"></div></div>
+      </section>
+    </main>
+
+    <aside class="hidden lg:block w-80 p-4 sticky top-0 h-screen overflow-y-auto">
+      <div class="bg-gray-50 rounded-2xl p-4 mb-4">
+        <h3 class="font-bold mb-2">使い方</h3>
+        <p class="text-sm text-gray-600 leading-relaxed">新規登録して使い始めてください。同じブラウザ内で複数アカウントを作成し、ログインし直すことでメッセージやフォローを試せます。</p>
+      </div>
+      <p class="text-xs text-gray-400 text-center">by kondou</p>
+    </aside>
+  </div>
+
+  <nav id="mobile-nav" class="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t flex justify-around py-2 z-20 hidden">
+    <button data-view="home" class="nav-btn flex flex-col items-center p-2 text-sky-500"><i class="fas fa-home text-xl"></i><span class="text-xs mt-0.5">ホーム</span></button>
+    <button data-view="search" class="nav-btn flex flex-col items-center p-2 text-gray-500"><i class="fas fa-search text-xl"></i><span class="text-xs mt-0.5">検索</span></button>
+    <button data-view="messages" class="nav-btn flex flex-col items-center p-2 text-gray-500"><i class="fas fa-envelope text-xl"></i><span class="text-xs mt-0.5">メッセージ</span></button>
+    <button data-view="photos" class="nav-btn flex flex-col items-center p-2 text-gray-500"><i class="fas fa-images text-xl"></i><span class="text-xs mt-0.5">写真</span></button>
+    <button data-view="profile" class="nav-btn flex flex-col items-center p-2 text-gray-500"><i class="fas fa-user text-xl"></i><span class="text-xs mt-0.5">プロフィール</span></button>
+  </nav>
+
+  <div id="edit-profile-modal" class="fixed inset-0 z-50 hidden modal-backdrop flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl w-full max-w-md p-6 fade-in">
+      <div class="flex justify-between items-center mb-4">
+        <h3 class="font-bold text-lg">プロフィールを編集</h3>
+        <button id="close-edit-profile" class="p-1"><i class="fas fa-times text-xl"></i></button>
+      </div>
+      <div class="space-y-4">
+        <div class="text-center">
+          <img id="edit-avatar-preview" class="w-20 h-20 rounded-full mx-auto avatar bg-gray-200 mb-2" src="" />
+          <label class="text-sky-500 text-sm font-semibold cursor-pointer">写真を変更<input type="file" id="edit-avatar" accept="image/*" /></label>
+        </div>
+        <div>
+          <label class="block text-sm font-medium mb-1">表示名</label>
+          <input type="text" id="edit-name" class="w-full border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-sky-400" />
+        </div>
+        <div>
+          <label class="block text-sm font-medium mb-1">自己紹介</label>
+          <textarea id="edit-bio" rows="3" class="w-full border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-sky-400"></textarea>
+        </div>
+        <button id="save-profile" class="w-full bg-sky-500 hover:bg-sky-600 text-white font-semibold py-2.5 rounded-full">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="call-overlay" class="fixed inset-0 z-50 hidden flex flex-col items-center justify-center text-white">
+    <img id="call-avatar" class="w-28 h-28 rounded-full border-4 border-white/30 avatar mb-4" src="" />
+    <p id="call-name" class="text-2xl font-bold mb-1"></p>
+    <p id="call-status" class="text-white/80 mb-8">通話中...</p>
+    <button id="btn-end-call" class="w-16 h-16 rounded-full bg-red-500 hover:bg-red-600 flex items-center justify-center text-2xl"><i class="fas fa-phone-slash"></i></button>
+    <p class="absolute bottom-8 text-sm text-white/60">※デモです。実際の音声通話は行われません</p>
+  </div>
+
+  <div id="photo-modal" class="fixed inset-0 z-50 hidden modal-backdrop flex items-center justify-center p-4" onclick="this.classList.add('hidden')">
+    <img id="photo-modal-img" class="max-w-full max-h-[90vh] rounded-lg" />
+  </div>
+
+  <div id="toast" class="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 bg-gray-900 text-white px-5 py-2.5 rounded-full text-sm hidden z-50 fade-in"></div>
+
+<script>
+const MAX_PHOTOS = 300;
+const STORAGE_KEY = 'kondosns_v2';
+
+function emptyData() {
+  return { users: [], posts: [], messages: {}, photos: [], currentUserId: null };
+}
+
+function loadData() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return emptyData();
+    return JSON.parse(raw);
+  } catch {
+    return emptyData();
+  }
+}
+
+function saveData(data) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+}
+
+let DB = loadData();
+
+function uid(prefix = '') {
+  return prefix + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+}
+
+function getUser(id) {
+  return DB.users.find(u => u.id === id);
+}
+
+function getCurrentUser() {
+  return getUser(DB.currentUserId);
+}
+
+function formatTime(ts) {
+  const d = new Date(ts);
+  const now = new Date();
+  const diff = (now - d) / 1000;
+  if (diff < 60) return 'たった今';
+  if (diff < 3600) return Math.floor(diff / 60) + '分前';
+  if (diff < 86400) return Math.floor(diff / 3600) + '時間前';
+  if (diff < 86400 * 7) return Math.floor(diff / 86400) + '日前';
+  return d.getMonth() + 1 + '/' + d.getDate();
+}
+
+function defaultAvatar(name) {
+  const colors = ['#1d9bf0', '#7856ff', '#ff7a00', '#00ba7c', '#f91880'];
+  const c = colors[(name || 'A').charCodeAt(0) % colors.length];
+  const initial = (name || '?').charAt(0);
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect fill="' + c + '" width="100" height="100"/><text x="50" y="54" font-size="42" fill="white" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif">' + initial + '</text></svg>';
+  return 'data:image/svg+xml,' + encodeURIComponent(svg);
+}
+
+function avatarUrl(user) {
+  return user && user.avatar ? user.avatar : defaultAvatar(user && user.name);
+}
+
+function toast(msg, ms) {
+  ms = ms || 2500;
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.remove('hidden');
+  clearTimeout(el._t);
+  el._t = setTimeout(function() { el.classList.add('hidden'); }, ms);
+}
+
+function totalPhotos() {
+  return DB.photos.length;
+}
+
+function canAddPhoto() {
+  return totalPhotos() < MAX_PHOTOS;
+}
+
+function addPhotoRecord(userId, dataUrl, source) {
+  if (!canAddPhoto()) {
+    toast('写真の保存上限（300枚）に達しています');
+    return null;
+  }
+  const rec = { id: uid('ph'), userId: userId, dataUrl: dataUrl, createdAt: Date.now(), source: source };
+  DB.photos.push(rec);
+  saveData(DB);
+  return rec;
+}
+
+function readFileAsDataURL(file) {
+  return new Promise(function(resolve, reject) {
+    if (!file || !file.type.startsWith('image/')) {
+      reject(new Error('画像のみ対応（動画は不可）'));
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      reject(new Error('画像は2MB以下にしてください'));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = function() { resolve(reader.result); };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+function escapeHtml(s) {
+  if (!s) return '';
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+document.getElementById('tab-login').onclick = function() {
+  document.getElementById('tab-login').classList.add('text-sky-500', 'border-b-2', 'border-sky-500');
+  document.getElementById('tab-login').classList.remove('text-gray-400');
+  document.getElementById('tab-signup').classList.remove('text-sky-500', 'border-b-2', 'border-sky-500');
+  document.getElementById('tab-signup').classList.add('text-gray-400');
+  document.getElementById('login-form').classList.remove('hidden');
+  document.getElementById('signup-form').classList.add('hidden');
+};
+
+document.getElementById('tab-signup').onclick = function() {
+  document.getElementById('tab-signup').classList.add('text-sky-500', 'border-b-2', 'border-sky-500');
+  document.getElementById('tab-signup').classList.remove('text-gray-400');
+  document.getElementById('tab-login').classList.remove('text-sky-500', 'border-b-2', 'border-sky-500');
+  document.getElementById('tab-login').classList.add('text-gray-400');
+  document.getElementById('signup-form').classList.remove('hidden');
+  document.getElementById('login-form').classList.add('hidden');
+};
+
+document.getElementById('login-form').onsubmit = function(e) {
+  e.preventDefault();
+  const username = document.getElementById('login-username').value.trim().toLowerCase();
+  const password = document.getElementById('login-password').value;
+  const user = DB.users.find(function(u) { return u.username === username && u.password === password; });
+  if (!user) {
+    toast('ユーザー名またはパスワードが違います');
+    return;
+  }
+  DB.currentUserId = user.id;
+  saveData(DB);
+  showApp();
+};
+
+document.getElementById('signup-form').onsubmit = function(e) {
+  e.preventDefault();
+  const name = document.getElementById('signup-name').value.trim();
+  const username = document.getElementById('signup-username').value.trim().toLowerCase();
+  const password = document.getElementById('signup-password').value;
+  if (DB.users.some(function(u) { return u.username === username; })) {
+    toast('このユーザー名は既に使われています');
+    return;
+  }
+  const user = {
+    id: uid('u'),
+    username: username,
+    name: name,
+    password: password,
+    bio: '',
+    avatar: null,
+    following: [],
+    followers: [],
+    createdAt: Date.now()
+  };
+  DB.users.push(user);
+  DB.currentUserId = user.id;
+  saveData(DB);
+  toast('アカウントを作成しました');
+  showApp();
+};
+
+document.getElementById('btn-logout').onclick = function() {
+  DB.currentUserId = null;
+  saveData(DB);
+  document.getElementById('app').classList.add('hidden');
+  document.getElementById('mobile-nav').classList.add('hidden');
+  document.getElementById('auth-screen').classList.remove('hidden');
+};
+
+function showApp() {
+  document.getElementById('auth-screen').classList.add('hidden');
+  document.getElementById('app').classList.remove('hidden');
+  document.getElementById('mobile-nav').classList.remove('hidden');
+  updateSidebar();
+  switchView('home');
+}
+
+function updateSidebar() {
+  const u = getCurrentUser();
+  if (!u) return;
+  document.getElementById('sidebar-avatar').src = avatarUrl(u);
+  document.getElementById('sidebar-name').textContent = u.name;
+  document.getElementById('sidebar-username').textContent = '@' + u.username;
+  document.getElementById('compose-avatar').src = avatarUrl(u);
+}
+
+document.querySelectorAll('.nav-btn').forEach(function(btn) {
+  btn.addEventListener('click', function() {
+    const view = btn.dataset.view;
+    if (view) switchView(view);
+  });
+});
+
+function switchView(name) {
+  document.querySelectorAll('.view').forEach(function(v) { v.classList.add('hidden'); });
+  const el = document.getElementById('view-' + name);
+  if (el) el.classList.remove('hidden');
+  const titles = { home: 'ホーム', search: '検索', messages: 'メッセージ', photos: '写真', profile: 'プロフィール', user: 'プロフィール' };
+  document.getElementById('view-title').textContent = titles[name] || '';
+  document.querySelectorAll('.nav-btn').forEach(function(b) {
+    const active = b.dataset.view === name;
+    b.classList.toggle('sidebar-active', active);
+    b.classList.toggle('text-sky-500', active);
+    b.classList.toggle('text-gray-500', !active && b.closest('#mobile-nav'));
+  });
+  if (name === 'home') renderTimeline();
+  if (name === 'search') {
+    document.getElementById('search-input').value = '';
+    document.getElementById('search-results').innerHTML = '';
+  }
+  if (name === 'messages') renderConversations();
+  if (name === 'photos') renderPhotoGallery();
+  if (name === 'profile') renderOwnProfile();
+}
+
+let composePhotoData = null;
+
+document.getElementById('compose-photo').onchange = async function(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    if (!canAddPhoto()) {
+      toast('写真の保存上限（300枚）に達しています');
+      e.target.value = '';
+      return;
+    }
+    composePhotoData = await readFileAsDataURL(file);
+    document.getElementById('compose-preview-img').src = composePhotoData;
+    document.getElementById('compose-preview').classList.remove('hidden');
+  } catch (err) {
+    toast(err.message);
+  }
+  e.target.value = '';
+};
+
+document.getElementById('compose-remove-photo').onclick = function() {
+  composePhotoData = null;
+  document.getElementById('compose-preview').classList.add('hidden');
+};
+
+document.getElementById('btn-post').onclick = function() {
+  const text = document.getElementById('compose-text').value.trim();
+  if (!text && !composePhotoData) {
+    toast('テキストか写真を入力してください');
+    return;
+  }
+  const post = {
+    id: uid('p'),
+    userId: DB.currentUserId,
+    text: text,
+    photo: null,
+    createdAt: Date.now(),
+    likes: []
+  };
+  if (composePhotoData) {
+    const rec = addPhotoRecord(DB.currentUserId, composePhotoData, 'post');
+    if (rec) post.photo = rec.id;
+    else return;
+  }
+  DB.posts.unshift(post);
+  saveData(DB);
+  document.getElementById('compose-text').value = '';
+  composePhotoData = null;
+  document.getElementById('compose-preview').classList.add('hidden');
+  renderTimeline();
+  toast('ポストしました');
+};
+
+document.getElementById('btn-new-post').onclick = function() {
+  switchView('home');
+  document.getElementById('compose-text').focus();
+};
+
+function renderTimeline() {
+  const me = getCurrentUser();
+  const followingIds = new Set([me.id].concat(me.following || []));
+  const posts = DB.posts
+    .filter(function(p) { return followingIds.has(p.userId); })
+    .sort(function(a, b) { return b.createdAt - a.createdAt; });
+  const container = document.getElementById('timeline');
+  if (posts.length === 0) {
+    container.innerHTML = '<div class="p-8 text-center text-gray-400">まだポストがありません<br><span class="text-sm">投稿するか、ユーザーをフォローしてください</span></div>';
+    return;
+  }
+  container.innerHTML = posts.map(function(p) { return postHTML(p); }).join('');
+  bindPostActions(container);
+}
+
+function postHTML(p) {
+  const u = getUser(p.userId);
+  if (!u) return '';
+  const photoRec = p.photo ? DB.photos.find(function(ph) { return ph.id === p.photo; }) : null;
+  const liked = (p.likes || []).indexOf(DB.currentUserId) >= 0;
+  return '<article class="post-card p-4"><div class="flex gap-3">' +
+    '<img src="' + avatarUrl(u) + '" class="w-12 h-12 rounded-full avatar bg-gray-200 flex-shrink-0 cursor-pointer user-link" data-user-id="' + u.id + '" />' +
+    '<div class="flex-1 min-w-0"><div class="flex items-center gap-1 flex-wrap">' +
+    '<span class="font-bold hover:underline cursor-pointer user-link" data-user-id="' + u.id + '">' + escapeHtml(u.name) + '</span>' +
+    '<span class="text-gray-500 text-sm">@' + escapeHtml(u.username) + ' · ' + formatTime(p.createdAt) + '</span></div>' +
+    (p.text ? '<p class="mt-1 whitespace-pre-wrap break-words">' + escapeHtml(p.text) + '</p>' : '') +
+    (photoRec ? '<img src="' + photoRec.dataUrl + '" class="mt-2 rounded-2xl max-h-80 object-cover cursor-pointer post-photo" data-src="' + photoRec.dataUrl + '" />' : '') +
+    '<div class="flex gap-6 mt-3 text-gray-500 text-sm">' +
+    '<button class="like-btn flex items-center gap-1 hover:text-pink-500 ' + (liked ? 'text-pink-500' : '') + '" data-post-id="' + p.id + '">' +
+    '<i class="' + (liked ? 'fas' : 'far') + ' fa-heart"></i><span>' + ((p.likes || []).length || '') + '</span></button></div></div></div></article>';
+}
+
+function bindPostActions(container) {
+  container.querySelectorAll('.user-link').forEach(function(el) {
+    el.onclick = function(e) {
+      e.stopPropagation();
+      openUserProfile(el.dataset.userId);
+    };
+  });
+  container.querySelectorAll('.like-btn').forEach(function(el) {
+    el.onclick = function(e) {
+      e.stopPropagation();
+      toggleLike(el.dataset.postId);
+    };
+  });
+  container.querySelectorAll('.post-photo').forEach(function(el) {
+    el.onclick = function(e) {
+      e.stopPropagation();
+      openPhotoModal(el.dataset.src);
+    };
+  });
+}
+
+function toggleLike(postId) {
+  const post = DB.posts.find(function(p) { return p.id === postId; });
+  if (!post) return;
+  post.likes = post.likes || [];
+  const i = post.likes.indexOf(DB.currentUserId);
+  if (i >= 0) post.likes.splice(i, 1);
+  else post.likes.push(DB.currentUserId);
+  saveData(DB);
+  renderTimeline();
+  if (!document.getElementById('view-profile').classList.contains('hidden')) renderOwnProfile();
+}
+
+document.getElementById('search-input').oninput = function(e) {
+  const q = e.target.value.trim().toLowerCase();
+  const results = document.getElementById('search-results');
+  if (!q) {
+    results.innerHTML = '';
+    return;
+  }
+  const users = DB.users.filter(function(u) {
+    return u.username.indexOf(q) >= 0 || u.name.toLowerCase().indexOf(q) >= 0;
+  }).slice(0, 20);
+  const posts = DB.posts.filter(function(p) {
+    return p.text && p.text.toLowerCase().indexOf(q) >= 0;
+  }).slice(0, 20);
+  let html = '';
+  if (users.length) {
+    html += '<div class="p-3 text-sm font-semibold text-gray-500">ユーザー</div>';
+    html += users.map(function(u) {
+      return '<div class="flex items-center gap-3 p-3 hover:bg-gray-50 cursor-pointer user-link" data-user-id="' + u.id + '">' +
+        '<img src="' + avatarUrl(u) + '" class="w-12 h-12 rounded-full avatar" />' +
+        '<div><p class="font-bold">' + escapeHtml(u.name) + '</p><p class="text-gray-500 text-sm">@' + escapeHtml(u.username) + '</p></div></div>';
+    }).join('');
+  }
+  if (posts.length) {
+    html += '<div class="p-3 text-sm font-semibold text-gray-500 border-t">ポスト</div>';
+    html += posts.map(function(p) { return postHTML(p); }).join('');
+  }
+  if (!users.length && !posts.length) {
+    html = '<div class="p-8 text-center text-gray-400">一致する結果がありません</div>';
+  }
+  results.innerHTML = html;
+  bindPostActions(results);
+  results.querySelectorAll('.user-link').forEach(function(el) {
+    el.onclick = function() { openUserProfile(el.dataset.userId); };
+  });
+};
+
+let currentChatUserId = null;
+let msgPhotoData = null;
+
+function conversationId(a, b) {
+  return [a, b].sort().join('_');
+}
+
+function renderConversations() {
+  const me = DB.currentUserId;
+  const convMap = {};
+  Object.keys(DB.messages).forEach(function(cid) {
+    const parts = cid.split('_');
+    if (parts.indexOf(me) >= 0) {
+      const other = parts[0] === me ? parts[1] : parts[0];
+      const msgs = DB.messages[cid];
+      if (msgs && msgs.length) convMap[other] = msgs[msgs.length - 1];
+    }
+  });
+  const meUser = getCurrentUser();
+  (meUser.following || []).forEach(function(fid) {
+    if (!convMap[fid]) convMap[fid] = null;
+  });
+  const items = Object.keys(convMap).map(function(uid) {
+    return { user: getUser(uid), last: convMap[uid] };
+  }).filter(function(x) { return x.user; }).sort(function(a, b) {
+    return ((b.last && b.last.createdAt) || 0) - ((a.last && a.last.createdAt) || 0);
+  });
+  const container = document.getElementById('conversation-items');
+  if (items.length === 0) {
+    container.innerHTML = '<div class="p-6 text-center text-gray-400 text-sm">ユーザーを検索してメッセージを始められます</div>';
+  } else {
+    container.innerHTML = items.map(function(item) {
+      const user = item.user;
+      const last = item.last;
+      return '<div class="flex items-center gap-3 p-3 hover:bg-gray-50 cursor-pointer conv-item ' + (currentChatUserId === user.id ? 'bg-sky-50' : '') + '" data-user-id="' + user.id + '">' +
+        '<img src="' + avatarUrl(user) + '" class="w-12 h-12 rounded-full avatar" />' +
+        '<div class="flex-1 min-w-0"><p class="font-semibold truncate">' + escapeHtml(user.name) + '</p>' +
+        '<p class="text-sm text-gray-500 truncate">' + (last ? (last.text || '写真') : 'メッセージを送る') + '</p></div></div>';
+    }).join('');
+    container.querySelectorAll('.conv-item').forEach(function(el) {
+      el.onclick = function() { openChat(el.dataset.userId); };
+    });
+  }
+  document.getElementById('msg-search-user').oninput = function(e) {
+    const q = e.target.value.trim().toLowerCase();
+    if (!q) {
+      renderConversations();
+      return;
+    }
+    const users = DB.users.filter(function(u) {
+      return u.id !== me && (u.username.indexOf(q) >= 0 || u.name.toLowerCase().indexOf(q) >= 0);
+    }).slice(0, 10);
+    container.innerHTML = users.map(function(u) {
+      return '<div class="flex items-center gap-3 p-3 hover:bg-gray-50 cursor-pointer conv-item" data-user-id="' + u.id + '">' +
+        '<img src="' + avatarUrl(u) + '" class="w-12 h-12 rounded-full avatar" />' +
+        '<div><p class="font-semibold">' + escapeHtml(u.name) + '</p><p class="text-sm text-gray-500">@' + escapeHtml(u.username) + '</p></div></div>';
+    }).join('') || '<div class="p-4 text-center text-gray-400 text-sm">見つかりません</div>';
+    container.querySelectorAll('.conv-item').forEach(function(el) {
+      el.onclick = function() {
+        document.getElementById('msg-search-user').value = '';
+        openChat(el.dataset.userId);
+      };
+    });
+  };
+  if (currentChatUserId) {
+    document.getElementById('chat-panel').classList.remove('hidden');
+    document.getElementById('chat-empty').classList.add('hidden');
+  } else {
+    document.getElementById('chat-panel').classList.add('hidden');
+    document.getElementById('chat-empty').classList.remove('hidden');
+  }
+}
+
+function openChat(userId) {
+  currentChatUserId = userId;
+  const user = getUser(userId);
+  document.getElementById('chat-avatar').src = avatarUrl(user);
+  document.getElementById('chat-name').textContent = user.name;
+  document.getElementById('chat-username').textContent = '@' + user.username;
+  document.getElementById('chat-panel').classList.remove('hidden');
+  document.getElementById('chat-empty').classList.add('hidden');
+  if (window.innerWidth < 768) {
+    document.getElementById('conversations-list').classList.add('hidden');
+  }
+  renderChatMessages();
+  renderConversations();
+}
+
+document.getElementById('chat-back').onclick = function() {
+  currentChatUserId = null;
+  document.getElementById('conversations-list').classList.remove('hidden');
+  document.getElementById('chat-panel').classList.add('hidden');
+};
+
+function renderChatMessages() {
+  if (!currentChatUserId) return;
+  const cid = conversationId(DB.currentUserId, currentChatUserId);
+  const msgs = DB.messages[cid] || [];
+  const container = document.getElementById('chat-messages');
+  container.innerHTML = msgs.map(function(m) {
+    const isMe = m.from === DB.currentUserId;
+    const photoRec = m.photo ? DB.photos.find(function(p) { return p.id === m.photo; }) : null;
+    return '<div class="flex ' + (isMe ? 'justify-end' : 'justify-start') + '"><div class="max-w-[75%]">' +
+      (photoRec ? '<img src="' + photoRec.dataUrl + '" class="rounded-xl max-h-48 mb-1 cursor-pointer post-photo" data-src="' + photoRec.dataUrl + '" />' : '') +
+      (m.text ? '<div class="px-4 py-2 text-sm ' + (isMe ? 'chat-bubble-me' : 'chat-bubble-other') + '">' + escapeHtml(m.text) + '</div>' : '') +
+      '<p class="text-xs text-gray-400 mt-0.5 ' + (isMe ? 'text-right' : '') + '">' + formatTime(m.createdAt) + '</p></div></div>';
+  }).join('');
+  container.querySelectorAll('.post-photo').forEach(function(el) {
+    el.onclick = function() { openPhotoModal(el.dataset.src); };
+  });
+  container.scrollTop = container.scrollHeight;
+}
+
+document.getElementById('msg-photo').onchange = async function(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    if (!canAddPhoto()) {
+      toast('写真の保存上限（300枚）に達しています');
+      e.target.value = '';
+      return;
+    }
+    msgPhotoData = await readFileAsDataURL(file);
+    document.getElementById('msg-photo-preview-img').src = msgPhotoData;
+    document.getElementById('msg-photo-preview').classList.remove('hidden');
+  } catch (err) {
+    toast(err.message);
+  }
+  e.target.value = '';
+};
+
+document.getElementById('msg-remove-photo').onclick = function() {
+  msgPhotoData = null;
+  document.getElementById('msg-photo-preview').classList.add('hidden');
+};
+
+document.getElementById('btn-send-msg').onclick = sendMessage;
+document.getElementById('msg-input').onkeydown = function(e) {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    sendMessage();
+  }
+};
+
+function sendMessage() {
+  if (!currentChatUserId) return;
+  const text = document.getElementById('msg-input').value.trim();
+  if (!text && !msgPhotoData) return;
+  const cid = conversationId(DB.currentUserId, currentChatUserId);
+  if (!DB.messages[cid]) DB.messages[cid] = [];
+  const msg = {
+    id: uid('m'),
+    from: DB.currentUserId,
+    text: text,
+    photo: null,
+    createdAt: Date.now()
+  };
+  if (msgPhotoData) {
+    const rec = addPhotoRecord(DB.currentUserId, msgPhotoData, 'message');
+    if (!rec) return;
+    msg.photo = rec.id;
+  }
+  DB.messages[cid].push(msg);
+  saveData(DB);
+  document.getElementById('msg-input').value = '';
+  msgPhotoData = null;
+  document.getElementById('msg-photo-preview').classList.add('hidden');
+  renderChatMessages();
+  renderConversations();
+}
+
+document.getElementById('btn-call').onclick = function() {
+  if (!currentChatUserId) return;
+  const user = getUser(currentChatUserId);
+  document.getElementById('call-avatar').src = avatarUrl(user);
+  document.getElementById('call-name').textContent = user.name;
+  document.getElementById('call-status').textContent = '接続中...';
+  document.getElementById('call-overlay').classList.remove('hidden');
+  setTimeout(function() {
+    document.getElementById('call-status').textContent = '通話中（デモ）';
+  }, 1500);
+};
+
+document.getElementById('btn-end-call').onclick = function() {
+  document.getElementById('call-overlay').classList.add('hidden');
+  toast('通話を終了しました');
+};
+
+function renderPhotoGallery() {
+  const photos = DB.photos
+    .filter(function(p) { return p.userId === DB.currentUserId; })
+    .sort(function(a, b) { return b.createdAt - a.createdAt; });
+  const total = totalPhotos();
+  document.getElementById('photo-count').textContent = total + ' / ' + MAX_PHOTOS;
+  document.getElementById('photo-limit-fill').style.width = (total / MAX_PHOTOS * 100) + '%';
+  const grid = document.getElementById('photo-grid');
+  if (photos.length === 0) {
+    grid.innerHTML = '<div class="col-span-3 p-8 text-center text-gray-400">まだ写真がありません</div>';
+    return;
+  }
+  grid.innerHTML = photos.map(function(p) {
+    return '<div class="aspect-square bg-gray-100 overflow-hidden cursor-pointer"><img src="' + p.dataUrl + '" class="w-full h-full object-cover post-photo" data-src="' + p.dataUrl + '" /></div>';
+  }).join('');
+  grid.querySelectorAll('.post-photo').forEach(function(el) {
+    el.onclick = function() { openPhotoModal(el.dataset.src); };
+  });
+}
+
+function renderOwnProfile() {
+  const u = getCurrentUser();
+  document.getElementById('profile-avatar').src = avatarUrl(u);
+  document.getElementById('profile-name').textContent = u.name;
+  document.getElementById('profile-username').textContent = '@' + u.username;
+  document.getElementById('profile-bio').textContent = u.bio || '';
+  document.getElementById('profile-following').textContent = (u.following || []).length;
+  document.getElementById('profile-followers').textContent = (u.followers || []).length;
+  const posts = DB.posts.filter(function(p) { return p.userId === u.id; }).sort(function(a, b) { return b.createdAt - a.createdAt; });
+  document.getElementById('profile-posts').innerHTML = posts.length
+    ? posts.map(function(p) { return postHTML(p); }).join('')
+    : '<div class="p-8 text-center text-gray-400">まだポストがありません</div>';
+  bindPostActions(document.getElementById('profile-posts'));
+  const photos = DB.photos.filter(function(p) { return p.userId === u.id; }).sort(function(a, b) { return b.createdAt - a.createdAt; });
+  document.getElementById('profile-photos').innerHTML = photos.map(function(p) {
+    return '<div class="aspect-square overflow-hidden cursor-pointer"><img src="' + p.dataUrl + '" class="w-full h-full object-cover post-photo" data-src="' + p.dataUrl + '" /></div>';
+  }).join('') || '<div class="col-span-3 p-6 text-center text-gray-400">写真なし</div>';
+  document.getElementById('profile-photos').querySelectorAll('.post-photo').forEach(function(el) {
+    el.onclick = function() { openPhotoModal(el.dataset.src); };
+  });
+}
+
+document.querySelectorAll('.profile-tab').forEach(function(tab) {
+  tab.onclick = function() {
+    document.querySelectorAll('.profile-tab').forEach(function(t) {
+      t.classList.remove('text-sky-500', 'border-b-2', 'border-sky-500');
+      t.classList.add('text-gray-400');
+    });
+    tab.classList.add('text-sky-500', 'border-b-2', 'border-sky-500');
+    tab.classList.remove('text-gray-400');
+    if (tab.dataset.tab === 'posts') {
+      document.getElementById('profile-posts').classList.remove('hidden');
+      document.getElementById('profile-photos').classList.add('hidden');
+    } else {
+      document.getElementById('profile-posts').classList.add('hidden');
+      document.getElementById('profile-photos').classList.remove('hidden');
+    }
+  };
+});
+
+document.getElementById('btn-edit-profile').onclick = function() {
+  const u = getCurrentUser();
+  document.getElementById('edit-avatar-preview').src = avatarUrl(u);
+  document.getElementById('edit-name').value = u.name;
+  document.getElementById('edit-bio').value = u.bio || '';
+  document.getElementById('edit-profile-modal').classList.remove('hidden');
+};
+
+document.getElementById('close-edit-profile').onclick = function() {
+  document.getElementById('edit-profile-modal').classList.add('hidden');
+};
+
+let editAvatarData = null;
+document.getElementById('edit-avatar').onchange = async function(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    editAvatarData = await readFileAsDataURL(file);
+    document.getElementById('edit-avatar-preview').src = editAvatarData;
+  } catch (err) {
+    toast(err.message);
+  }
+  e.target.value = '';
+};
+
+document.getElementById('save-profile').onclick = function() {
+  const u = getCurrentUser();
+  u.name = document.getElementById('edit-name').value.trim() || u.name;
+  u.bio = document.getElementById('edit-bio').value.trim();
+  if (editAvatarData) {
+    if (canAddPhoto() || u.avatar) {
+      const rec = addPhotoRecord(u.id, editAvatarData, 'avatar');
+      if (rec) u.avatar = editAvatarData;
+    } else {
+      toast('写真上限のためアバターを変更できません');
+    }
+  }
+  editAvatarData = null;
+  saveData(DB);
+  document.getElementById('edit-profile-modal').classList.add('hidden');
+  updateSidebar();
+  renderOwnProfile();
+  toast('プロフィールを更新しました');
+};
+
+function openUserProfile(userId) {
+  if (userId === DB.currentUserId) {
+    switchView('profile');
+    return;
+  }
+  const u = getUser(userId);
+  if (!u) return;
+  document.getElementById('user-avatar').src = avatarUrl(u);
+  document.getElementById('user-name').textContent = u.name;
+  document.getElementById('user-username').textContent = '@' + u.username;
+  document.getElementById('user-bio').textContent = u.bio || '';
+  document.getElementById('user-following').textContent = (u.following || []).length;
+  document.getElementById('user-followers').textContent = (u.followers || []).length;
+  const me = getCurrentUser();
+  const isFollowing = (me.following || []).indexOf(userId) >= 0;
+  const btn = document.getElementById('btn-follow-user');
+  btn.textContent = isFollowing ? 'フォロー中' : 'フォロー';
+  btn.className = isFollowing
+    ? 'border border-gray-300 font-semibold px-4 py-1.5 rounded-full text-sm hover:bg-gray-50'
+    : 'bg-sky-500 hover:bg-sky-600 text-white font-semibold px-4 py-1.5 rounded-full text-sm';
+  btn.onclick = function() { toggleFollow(userId); };
+  document.getElementById('btn-message-user').onclick = function() {
+    switchView('messages');
+    openChat(userId);
+  };
+  const posts = DB.posts.filter(function(p) { return p.userId === userId; }).sort(function(a, b) { return b.createdAt - a.createdAt; });
+  document.getElementById('user-posts').innerHTML = posts.length
+    ? posts.map(function(p) { return postHTML(p); }).join('')
+    : '<div class="p-8 text-center text-gray-400">ポストがありません</div>';
+  bindPostActions(document.getElementById('user-posts'));
+  switchView('user');
+}
+
+function toggleFollow(userId) {
+  const me = getCurrentUser();
+  const target = getUser(userId);
+  if (!me || !target) return;
+  me.following = me.following || [];
+  target.followers = target.followers || [];
+  const i = me.following.indexOf(userId);
+  if (i >= 0) {
+    me.following.splice(i, 1);
+    const fi = target.followers.indexOf(me.id);
+    if (fi >= 0) target.followers.splice(fi, 1);
+    toast('フォローを解除しました');
+  } else {
+    me.following.push(userId);
+    if (target.followers.indexOf(me.id) < 0) target.followers.push(me.id);
+    toast(target.name + 'さんをフォローしました');
+  }
+  saveData(DB);
+  openUserProfile(userId);
+}
+
+function openPhotoModal(src) {
+  document.getElementById('photo-modal-img').src = src;
+  document.getElementById('photo-modal').classList.remove('hidden');
+}
+
+if (DB.currentUserId && getUser(DB.currentUserId)) {
+  showApp();
+} else {
+  DB.currentUserId = null;
+}
+</script>
+</body>
+</html>
